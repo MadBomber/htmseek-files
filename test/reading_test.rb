@@ -1,0 +1,100 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require_relative "files_case"
+
+# A folder as a source of a collection: what a second reading does with files that were changed or taken away
+class FilesReadingTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include FolderCase
+
+  def attach(**own)
+    ::Source.create(collection_id: make_collection.id, kind: "files", name: "Notes", where: dir, every_hours: 24, own_settings: own.transform_keys(&:to_s))
+  end
+
+  # @return [Array] what the reading came to: new, changed, gone, failed
+  def read(source)
+    reading = source.check
+    # The files are stored. What the models would do with them is not asked for
+    Htmseek::Memory::Steps.stub(:request, 0) { perform_enqueued_jobs(only: [ ReadSourceJob, ImportNextDocumentJob ]) }
+    reading.refresh.values.values_at(:added, :changed, :gone, :failed)
+  end
+
+  def documents(source) = ::Document.where(collection_id: source.collection_id)
+  def keys(source)      = documents(source).live.select_order_map(:key)
+  # @return [Integer] new texts that the older ones give way to, once they are in the memory
+  def replacing(source) = Version.where(document_id: documents(source).select(:id), replaces: true).count
+  def text_of(source, key) = documents(source).first(key:).versions.max_by(&:number).text
+
+  def notes
+    write("ferns.md", "# Ferns\n\nFerns like shade, the reading test says.\n")
+    write("garden/slugs.txt", "Slugs eat hostas, the reading test says.\n")
+  end
+
+  test "new, unchanged, then changed and removed as the source's own defaults say" do
+    notes
+    source = attach
+
+    assert_equal [ 2, 0, 0, 0 ], read(source)
+    assert_equal [ 0, 0, 0, 0 ], read(source)
+    write("ferns.md", "# Ferns\n\nFerns like rain, the reading test says now.\n")
+    File.delete(File.join(dir, "garden/slugs.txt"))
+
+    assert_equal [ 0, 1, 1, 0 ], read(source)
+    assert_equal [ "ferns.md" ], keys(source)
+    assert_equal 1, replacing(source)
+    assert_match "like rain", text_of(source, "ferns.md")
+  end
+
+  test "the settings keep a version and keep what is gone" do
+    notes
+    source = attach(when_changed: "keep a version", when_deleted: "keep")
+    read(source)
+    write("ferns.md", "# Ferns\n\nFerns like rain, the reading test says now.\n")
+    File.delete(File.join(dir, "garden/slugs.txt"))
+
+    assert_equal [ 0, 1, 1, 0 ], read(source)
+    assert_equal [ "ferns.md", "garden/slugs.txt" ], keys(source)
+    assert_equal 0, replacing(source)
+  end
+
+  test "a file with nothing to keep is told of with its reason and no contents" do
+    write("empty.md", "")
+    write("blob.txt", "secret\u0000\u0001")
+    source = attach
+
+    assert_equal [ 0, 0, 0, 2 ], read(source)
+    error = source.last_reading.error
+
+    assert_match(/no text in it|not a text file/, error)
+    refute_match(/secret/, error)
+  end
+end
+
+# Who may make a folder a source
+class FilesSourcePageTest < ActionDispatch::IntegrationTest
+  include FolderCase
+
+  test "an administrator attaches a folder, and sees what is wrong with a path" do
+    sign_in
+    collection = make_collection
+
+    get new_collection_source_path(collection, kind: "files")
+    assert_select "label", "Folder"
+
+    post collection_sources_path(collection), params: { source: { kind: "files", name: "Notes", where: "relative/path", every_hours: 24, limit: 200 } }
+    assert_response :unprocessable_content
+    assert_select ".errors li", /full path of a folder/
+  end
+
+  test "who is no administrator makes no source" do
+    collection = make_collection
+    User.create!(email_address: "other@example.org", password: "long enough", admin: false)
+    post session_path, params: { email_address: "other@example.org", password: "long enough" }
+
+    post collection_sources_path(collection), params: { source: { kind: "files", name: "Notes", where: dir, every_hours: 24, limit: 200 } }
+
+    assert_response :forbidden
+    assert_equal 0, ::Source.where(collection_id: collection.id).count
+  end
+end

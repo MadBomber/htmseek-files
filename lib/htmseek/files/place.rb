@@ -3,13 +3,19 @@
 module Htmseek
   module Files
     # The folder that somebody names. roots: the folders of the installation that
-    # may be read, joined as in PATH; empty for any
+    # may be read, joined as in PATH; empty for any. It is the installation's
+    # matter, so it comes from its environment and from no page
     module Place
+      ROOTS = "HTMSEEK_FILES_ROOTS"
+
       module_function
+
+      # @return [String, nil]
+      def roots(environment = ENV) = environment[ROOTS]
 
       # @param where [String]
       # @return [Array<String>] what is wrong with it, in sentences
-      def problems(where, roots: nil)
+      def problems(where, roots: Place.roots)
         path = where.to_s.strip
         wrong = shape_problem(path) || folder_problem(path) || root_problem(path, roots)
         wrong ? [ wrong ] : []

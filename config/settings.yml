@@ -1,0 +1,32 @@
+section: files
+title: Folders
+group: Sources
+keys:
+  limit:
+    title: New files each time
+    type: integer
+    default: 200
+    min: 1
+    max: 10000
+    per_source: true
+    help: New files taken in one reading. The others come with the next ones.
+  endings:
+    title: Endings of the files
+    type: string
+    default: md, markdown, txt, text, pdf
+    per_source: true
+    help: Files with these endings are read; md and markdown as Markdown, pdf as PDF, all others as plain text. A file whose ending is taken out of the list counts as deleted.
+  largest_mb:
+    title: Largest file, in MB
+    type: integer
+    default: 100
+    min: 1
+    max: 100
+    per_source: true
+    help: Larger files are not read. A file of text is never read beyond 10 MB.
+  file_dates:
+    title: Date from the file
+    type: boolean
+    default: false
+    per_source: true
+    help: Gives a file that names no date the day it was last changed.

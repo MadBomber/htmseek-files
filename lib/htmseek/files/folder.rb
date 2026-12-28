@@ -34,9 +34,11 @@ module Htmseek
 
       # @param path [String]
       # @param endings [Array<String>] of the files that are read
-      def initialize(path, endings:)
+      # @param roots [String, nil] the folders that may be read, see Place
+      def initialize(path, endings:, roots: Place.roots)
         @path = path
         @endings = endings
+        @roots = roots
       end
 
       # @return [Walk] the newest first
@@ -59,6 +61,8 @@ module Htmseek
           yield io, same(io, full, key)
         end
       rescue Errno::ENOENT, Errno::ENOTDIR, Errno::ELOOP
+        raise NoFolder, "The folder is gone" unless there?
+
         raise Missing, "The file is not there"
       rescue SystemCallError => e
         raise Unreadable, "The file cannot be read (#{Folder.reason(e)})"
@@ -67,12 +71,20 @@ module Htmseek
       # @return [String] the real path of the folder
       # @raise [NoFolder]
       def root
-        @root ||= File.realpath(path).tap { raise NoFolder, "It is not a folder" unless File.directory?(it) }
+        @root ||= allowed(File.realpath(path))
       rescue SystemCallError => e
         raise NoFolder, "The folder is not there (#{Folder.reason(e)})"
       end
 
       private
+
+      # A link may lead elsewhere than when the folder was named, so it is looked at again
+      def allowed(real)
+        raise NoFolder, "It is not a folder" unless File.directory?(real)
+        raise NoFolder, "The installation does not allow this folder to be read" unless Place.allowed?(real, @roots)
+
+        real
+      end
 
       def there? = File.directory?(root)
 

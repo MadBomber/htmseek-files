@@ -80,7 +80,7 @@ module Htmseek
       private
 
       # Whether the program is there, so that PDFs are read again once it is
-      def program_mark = @pdftotext.available? ? "pdftotext" : "no-pdftotext"
+      def program_mark = @program_mark ||= @pdftotext.available? ? "pdftotext" : "no-pdftotext"
 
       def too_large?(size, key) = size > most(key)
 
