@@ -71,6 +71,55 @@ class FilesReadingTest < ActiveSupport::TestCase
   end
 end
 
+# A disk that is not mounted: the schedule goes on, and nothing is changed
+class FilesAwayTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include FolderCase
+
+  def attach(name, collection)
+    ::Source.create(collection_id: collection.id, kind: "files", name:, where: File.join(dir, name), every_hours: 24)
+  end
+
+  def quietly(&) = Htmseek::Memory::Steps.stub(:request, 0, &)
+
+  def run_jobs = quietly { perform_enqueued_jobs(only: [ ReadSourceJob, ImportNextDocumentJob ]) }
+
+  test "tick, Read now and Pause work when the folder of a source is gone, and the others are read" do
+    write("away/a.md", "Words of the folder that goes away, the away test says.\n")
+    write("here/b.md", "Words of the folder that stays, the away test says.\n")
+    collection = make_collection
+    away, here = %w[away here].map { attach(it, collection) }
+    away.check
+    run_jobs
+    FileUtils.remove_entry(File.join(dir, "away"))
+    [ away, here ].each { it.update(next_read_at: 1.hour.ago) }
+
+    quietly { TickJob.perform_now }
+    run_jobs
+
+    assert_equal "failed", away.last_reading.state
+    assert_match "no folder at this path", away.last_reading.error
+    assert_equal "finished", here.last_reading.state
+    assert_equal 1, ::Document.live.where(collection_id: collection.id, key: "a.md").count, "nothing is taken for deleted"
+    assert away.refresh.check(trigger: "manual")
+    run_jobs
+    away.refresh.pause
+    away.resume
+
+    refute away.paused?
+  end
+
+  test "what a head says with escapes is stored" do
+    write("away/a.md", %(---\ntitle: "Odd\\0 title \\u202E the away test"\nauthor: !binary /w9BbGljZQ==\ntags: ["x\\0y"]\ndate: 0000-01-01\n---\nBody of the odd note, the away test says.\n))
+    source = attach("away", make_collection)
+    reading = source.check
+    run_jobs
+
+    assert_equal [ "finished", 1, 0 ], reading.refresh.values.values_at(:state, :added, :failed)
+    assert_equal "Odd title the away test", ::Document.first(collection_id: source.collection_id).title
+  end
+end
+
 # Who may make a folder a source
 class FilesSourcePageTest < ActionDispatch::IntegrationTest
   include FolderCase

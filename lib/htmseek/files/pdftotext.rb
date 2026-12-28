@@ -2,9 +2,10 @@
 
 module Htmseek
   module Files
-    # The program pdftotext, of poppler. It is given the open file to read, never a
-    # name, and is started with a list of arguments, without a shell. It is stopped
-    # when it takes too long or writes too much
+    # The program pdftotext, of poppler. It reads files that nobody has checked, so it
+    # is given little: the bytes of one file through a pipe, never a name, a list of
+    # arguments without a shell, nothing of this process's environment but PATH. It
+    # is stopped when it takes too long or writes too much
     class Pdftotext
       # The program is not there
       class Absent < StandardError; end
@@ -13,6 +14,7 @@ module Htmseek
       SECONDS = 60
       MOST    = 10 * 1024 * 1024 # bytes of text
       CHUNK   = 64 * 1024
+      MEMORY  = 1024 * 1024 * 1024 # bytes of address space, where the system limits it
 
       # @param command [Array<String>] the program and its arguments
       def initialize(command: COMMAND, seconds: SECONDS, most: MOST)
@@ -34,14 +36,40 @@ module Htmseek
       # @raise [Absent, Nothing, Unreadable]
       def text(io)
         deadline = now + @seconds
-        IO.pipe do |out, into|
-          pid = start(io, into)
-          into.close
-          collect(pid, out, deadline)
+        IO.pipe(binmode: true) do |source, feed|
+          run(source, deadline) { pour(io, feed) }
         end
       end
 
       private
+
+      # Starts the program on what the block writes, while what it writes is read
+      #
+      # @param source [IO] what the program reads
+      # @return [String]
+      def run(source, deadline, &pouring)
+        IO.pipe do |out, into|
+          pid = start(source, into)
+          [ source, into ].each(&:close)
+          feeder = Thread.new(&pouring)
+          begin
+            collect(pid, out, deadline)
+          ensure
+            feeder.join
+          end
+        end
+      end
+
+      # Writes the file into the program, until it ends or the program stops reading
+      def pour(io, feed)
+        while (chunk = io.read(CHUNK))
+          feed.write(chunk)
+        end
+      rescue Errno::EPIPE
+        nil # it has read what it wanted, or was stopped
+      ensure
+        feed.close
+      end
 
       # What the program writes, once it has ended well. It is stopped if it has not ended
       #
@@ -60,11 +88,19 @@ module Htmseek
       def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       # In a group of its own, so that whatever it starts is stopped with it
-      def start(io, into)
+      def start(input, into)
         program, *arguments = @command
-        Process.spawn([ program, program ], *arguments, in: io, out: into, err: File::NULL, pgroup: true)
+        Process.spawn(environment, [ program, program ], *arguments, in: input, out: into, err: File::NULL, **confines)
       rescue Errno::ENOENT, Errno::EACCES
         raise Absent, "pdftotext is not installed"
+      end
+
+      def environment = { "PATH" => ENV.fetch("PATH", ""), "LC_ALL" => "C" }
+
+      # @return [Hash] options of Process.spawn
+      def confines(platform: RUBY_PLATFORM)
+        limits = { pgroup: true, chdir: "/", unsetenv_others: true, rlimit_cpu: @seconds.ceil }
+        platform.include?("linux") ? limits.merge(rlimit_as: MEMORY) : limits
       end
 
       # @return [String] what it wrote, to the end

@@ -47,7 +47,7 @@ module Htmseek
         @folder.open(key) do |io, found|
           too_large(key) if too_large?(found.size, key)
           note = pdf?(key) ? pdf(io, key) : plain(bytes(io, key), key)
-          raise Nothing, "no text in it" if note.body.empty?
+          raise Empty, "no text in it" if note.body.empty?
 
           @file_dates ? note.dated(found.mtime) : note
         end
@@ -98,14 +98,21 @@ module Htmseek
         Note.from(Decoding.clean(text), name: File.basename(key), markdown: MARKDOWN.include?(ending(key)))
       end
 
+      # The program is given no more than may be read, also of a file that grows
+      #
       # @return [Note]
       def pdf(io, key)
         not_installed unless @pdftotext.available?
 
-        text = Decoding.clean(Decoding.text(@pdftotext.text(io)))
+        source = Bounded.new(io, most(key))
+        begin
+          text = Decoding.clean(Decoding.text(@pdftotext.text(source)))
+        rescue Pdftotext::Absent
+          not_installed
+        ensure
+          too_large(key) if source.over?
+        end
         Note.from(text, name: File.basename(key), markdown: false)
-      rescue Pdftotext::Absent
-        not_installed
       end
 
       def not_installed = raise(Nothing, "pdftotext is not installed")

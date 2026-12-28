@@ -13,6 +13,7 @@ module Htmseek
       HEADING = /\A {0,3}\#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*\z/
       FENCE   = /\A {0,3}(```|~~~)/
       DAY     = /\A\s*(\d{4})-(\d\d?)-(\d\d?)(?!\d)/
+      MOST    = { authors: 50, tags: 100 }.freeze
 
       # @param text [String] the whole file, as Decoding.clean gives it
       # @param name [String] of the file, for a title when the text has none
@@ -22,7 +23,7 @@ module Htmseek
         heading = (first_heading(body) if markdown)
         title = title_of(meta["title"], heading, name)
         body = without_heading(body, title) if heading
-        new(title:, date: day(meta["date"]), authors: texts(meta.values_at("author", "authors")),
+        new(title:, date: day(meta["date"]), authors: texts(meta.values_at("author", "authors")).first(MOST[:authors]),
             tags: tags_of(meta.values_at("tags", "tag")), body: body.strip, meta:, markdown:)
       end
 
@@ -31,7 +32,7 @@ module Htmseek
 
       # @return [String]
       def self.title_of(said, heading, name)
-        [ *texts(said), heading, File.basename(name, ".*"), name ].find { !it.to_s.empty? }[0, LONGEST].strip
+        texts([ *texts(said), heading, File.basename(name, ".*"), name ]).first.to_s
       end
 
       # @return [String, nil] the words of the first heading that is not in code
@@ -62,25 +63,26 @@ module Htmseek
       end
 
       # @param value [Object] of a head: one value or a list of them
-      # @return [Array<String>] those that are words, numbers or dates
+      # @return [Array<String>] those that are words, numbers or dates, each clean and not too long
       def self.texts(value)
-        [ value ].flatten(2).filter_map { it.to_s.strip if it.is_a?(String) || it.is_a?(Numeric) || it.is_a?(Date) }.reject(&:empty?).uniq
+        [ value ].flatten(2).filter_map { Decoding.line(it, LONGEST) if it.is_a?(String) || it.is_a?(Numeric) || it.is_a?(Date) }.reject(&:empty?).uniq
       end
 
       # Tags are a list, or one text with commas or blanks between them
       #
       # @return [Array<String>] without "#"
       def self.tags_of(value)
-        texts(value).flat_map { it.split(/[,\s]+/) }.map { it.delete_prefix("#") }.reject(&:empty?).uniq
+        texts(value).flat_map { it.split(/[,\s]+/) }.map { it.delete_prefix("#") }.reject(&:empty?).uniq.first(MOST[:tags])
       end
 
-      # @return [Date, nil]
+      # @return [Date, nil] nil also for a year before 1, which no database takes
       def self.day(value)
-        case value
+        day = case value
         when Date then value
         when Time then value.to_date
         when String then day_of(value)
         end
+        day if day&.year&.positive?
       end
 
       # @return [Date, nil]

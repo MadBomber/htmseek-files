@@ -8,7 +8,7 @@ class FilesFolderTest < Minitest::Test
   def keys(walk = folder.walk) = walk.files.map(&:key).sort
 
   def test_lists_the_files_below_it_that_have_a_wanted_ending
-    walk = folder(FIXTURES).walk
+    walk = folder(fixtures).walk
 
     assert_equal %w[ferns.md garden/list.txt garden/slugs.md paper.pdf scan.pdf], keys(walk)
     assert walk.complete

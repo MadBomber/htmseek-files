@@ -8,6 +8,8 @@ module Htmseek
       MARKS   = { "\xFF\xFE".b => Encoding::UTF_16LE, "\xFE\xFF".b => Encoding::UTF_16BE }.freeze
       SAMPLE  = 4000 # bytes that are looked at to tell UTF-16 without a mark
       CONTROL = /[\u0000-\u0008\u000B\u000E-\u001F\u007F]/
+      # Control characters, and the marks that turn the direction of writing
+      UNSEEN  = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/
 
       module_function
 
@@ -31,6 +33,13 @@ module Htmseek
       # @param text [String] valid UTF-8
       # @return [String] with "\n" between lines, and without control characters
       def clean(text) = text.gsub(/\r\n?/, "\n").gsub("\f", "\n\n").gsub(CONTROL, "")
+
+      # One line that a database takes and a page can show: a head may say anything with escapes
+      #
+      # @return [String] valid UTF-8 without unseen characters, at most so long
+      def line(value, most)
+        value.to_s.dup.force_encoding(Encoding::UTF_8).scrub("").gsub(/[[:space:]]+/, " ").gsub(UNSEEN, "").strip[0, most].rstrip
+      end
 
       # @return [String]
       def from(bytes, encoding) = bytes.dup.force_encoding(encoding).encode(Encoding::UTF_8, invalid: :replace, undef: :replace)

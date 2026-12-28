@@ -47,6 +47,9 @@ module FolderCase
     end
   end
 
+  # The folder that is kept beside the tests lies in the application, which is never read
+  def fixtures = @fixtures ||= File.join(dir, "fixtures").tap { FileUtils.cp_r(FIXTURES, it) }
+
   def folder(path = dir, endings: ENDINGS) = Htmseek::Files::Folder.new(path, endings:)
 
   def reader(path = dir, pdftotext: Pdf.new, **options) = Htmseek::Files::Reader.new(folder(path), pdftotext:, **options)

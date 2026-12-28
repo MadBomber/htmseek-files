@@ -12,7 +12,7 @@ class FilesReaderTest < Minitest::Test
   def reason(key, **options) = assert_raises(Nothing) { reader(**options).read(key) }.message
 
   def test_reads_the_folder_that_is_kept_beside_the_tests
-    reading = reader(FIXTURES)
+    reading = reader(fixtures)
     notes = listed(reading).keys.to_h { [ it, reading.read(it) ] }
 
     assert_equal [ "Ferns in shade", Date.new(2026, 3, 4), [ "Ann Lee" ], %w[plants shade], true ],
@@ -75,6 +75,29 @@ class FilesReaderTest < Minitest::Test
     endless = Class.new { def read(length) = "x" * length }.new
 
     assert_raises(Nothing) { reader(largest: 10).bytes(endless, "a.md") }
+  end
+
+  def test_the_program_is_given_no_more_than_may_be_read_however_the_file_grows
+    path  = write("a.pdf", "x" * 1000)
+    given = +""
+    growing = Object.new
+    growing.define_singleton_method(:available?) { true }
+    growing.define_singleton_method(:text) do |io|
+      File.write(path, "y" * 100_000, mode: "a")
+      while (chunk = io.read(512)) do given << chunk end
+      "words".b
+    end
+
+    assert_match(/larger than/, reason("a.pdf", pdftotext: growing, largest: 2000))
+    assert_equal 2000, given.bytesize
+  end
+
+  def test_only_what_has_no_text_withdraws_what_was_kept_of_it
+    write("empty.md", "")
+    write("binary.md", "a\u0000\u0001")
+
+    assert_instance_of Empty, assert_raises(Nothing) { reader.read("empty.md") }
+    assert_instance_of Nothing, assert_raises(Nothing) { reader.read("binary.md") }
   end
 
   def test_a_file_that_is_no_text_is_nothing_to_keep

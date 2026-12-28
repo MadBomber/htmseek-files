@@ -59,6 +59,17 @@ class FilesPdftotextTest < Minitest::Test
     assert_raises(Errno::ECHILD) { Process.wait(-1, Process::WNOHANG) }
   end
 
+  def test_the_program_gets_nothing_of_the_applications_environment
+    ENV["HTMSEEK_TEST_SECRET"] = "secret"
+    names = run_on(program("print ENV.keys.sort.join(','), '|', Dir.pwd, '|', Process.getrlimit(:CPU).first"))
+    keys, folder, cpu = names.split("|")
+
+    assert_empty keys.split(",") - %w[PATH LC_ALL __CF_USER_TEXT_ENCODING]
+    assert_equal [ "/", Pdftotext::SECONDS ], [ folder, cpu.to_i ]
+  ensure
+    ENV.delete("HTMSEEK_TEST_SECRET")
+  end
+
   def test_the_real_program_reads_a_pdf
     real = Pdftotext.new
     skip "pdftotext is not installed" unless real.available?

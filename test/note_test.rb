@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require_relative "files_case"
 
 class FilesNoteTest < Minitest::Test
@@ -49,6 +50,31 @@ class FilesNoteTest < Minitest::Test
 
   def test_a_long_title_is_cut
     assert_equal Note::LONGEST, note("# #{"a" * 1000}").title.length
+  end
+
+  def test_values_of_a_head_hold_nothing_that_a_database_or_a_page_would_stumble_on
+    read = note(%(---\ntitle: "a\\0b\\ec\\u202Ed"\nauthor: !binary /w9BbGljZQ==\ntags: ["x\\0y", "\\u2066z"]\n---\nBody.))
+
+    assert_equal "abcd", read.title
+    assert(read.authors.all? { it.valid_encoding? && it.encoding == Encoding::UTF_8 })
+    assert_match(/Alice/, read.authors.first)
+    assert_equal %w[xy z], read.tags.first(2)
+    assert JSON.generate([ read.title, read.authors, read.tags ])
+  end
+
+  def test_the_number_and_length_of_authors_and_tags_are_limited
+    read = note("---\nauthor: [#{(1..200).map { "a#{it}" }.join(", ")}]\ntags: [#{(1..500).map { "t#{it}" }.join(", ")}, #{"x" * 1000}]\n---\nx")
+
+    assert_equal Note::MOST.values_at(:authors, :tags), [ read.authors.size, read.tags.size ]
+    assert_operator note("---\ntags: [#{"x" * 1000}]\n---\nx").tags.first.length, :<=, Note::LONGEST
+  end
+
+  def test_a_day_that_no_database_takes_is_none
+    assert_nil note("---\ndate: 0000-01-01\n---\nx").date
+  end
+
+  def test_a_title_from_the_name_of_a_file_is_clean_too
+    assert_equal "ab", note("x", name: "a\u0001\u202Eb.md").title
   end
 
   def test_plain_text_has_no_head_and_no_headings

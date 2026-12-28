@@ -2,22 +2,34 @@
 
 module Htmseek
   module Files
-    # The folder that somebody names. roots: the folders of the installation that
-    # may be read, joined as in PATH; empty for any. It is the installation's
-    # matter, so it comes from its environment and from no page
+    # Which folders may be read. roots: the folders of the installation that may be
+    # read, joined as in PATH; empty for any. It is the installation's matter, so it
+    # comes from its environment and from no page.
+    #
+    # What somebody types is judged by its words alone: it is judged again at every
+    # save of the source, which must not fail when a disk is away. Where the folder
+    # really is, links followed, is judged at every reading
     module Place
       ROOTS = "HTMSEEK_FILES_ROOTS"
+
+      # What holds the system's own files, secrets and databases. Neither these, nor
+      # what is in them, nor what holds them is read
+      SYSTEM = [ "/etc", "/proc", "/sys", "/dev", "/run/secrets", "/root", "/var/lib", "/var/log", "/var/db", "/var/root",
+                 "/private/etc", "/private/var/db", "/private/var/log", "/private/var/root",
+                 "/opt/homebrew/var", "/usr/local/var" ].freeze
 
       module_function
 
       # @return [String, nil]
       def roots(environment = ENV) = environment[ROOTS]
 
+      # Nothing of the disk is looked at
+      #
       # @param where [String]
       # @return [Array<String>] what is wrong with it, in sentences
       def problems(where, roots: Place.roots)
         path = where.to_s.strip
-        wrong = shape_problem(path) || folder_problem(path) || root_problem(path, roots)
+        wrong = shape_problem(path) || refusal(path, roots:)
         wrong ? [ wrong ] : []
       end
 
@@ -26,49 +38,56 @@ module Htmseek
         "Give the full path of a folder, such as /home/me/notes." unless path.start_with?("/") && !path.include?("\0")
       end
 
-      # @return [String, nil]
-      def folder_problem(path)
-        if !File.exist?(path) then "There is no folder at this path."
-        elsif !File.directory?(path) then "This path is not a folder."
-        elsif !(File.readable?(path) && File.executable?(path)) then "The folder may not be read by the application."
+      # @param path [String] a full one
+      # @param finding [#call] makes of a root what the path is held against: its words, or where it is
+      # @return [String, nil] why it is never read, or is not allowed
+      def refusal(path, roots:, finding: File.method(:expand_path))
+        full = File.expand_path(path)
+        if hidden?(path) then "Hidden folders are never read, nor a path with .. in it."
+        elsif forbidden?(full) then "This folder is never read: it is the system's or the application's, or holds one of these."
+        elsif !allowed?(full, roots, finding:) then "Only folders below those that the installation allows can be read."
         end
       end
 
-      # @return [String, nil]
-      def root_problem(path, roots)
-        "Only folders below those that the installation allows can be read." unless allowed?(path, roots)
+      def hidden?(path) = path.split("/").any? { it.start_with?(".") && it != "." }
+
+      # @return [Array<String>] the application's own folders
+      def own
+        rails = (::Rails if defined?(::Rails.root))
+        [ File.expand_path("../../..", __dir__), rails&.root&.to_s ].compact
       end
 
-      # @param path [String] of a folder that is there
-      # @return [Boolean] whether it is, links resolved, one of the roots or below one
-      def allowed?(path, roots)
+      # @return [Boolean] whether it is, is in, or holds what is never read
+      def forbidden?(path, never: SYSTEM + own) = never.any? { under?(path, it) || under?(it, path) }
+
+      # @return [Boolean] whether it is one of the roots or below one
+      def allowed?(path, roots, finding: File.method(:expand_path))
         named = roots.to_s.split(File::PATH_SEPARATOR).reject(&:empty?)
-        return true if named.empty?
-
-        real = File.realpath(path)
-        named.any? { below?(real, it) }
-      rescue SystemCallError
-        false
+        named.empty? || named.any? do |root|
+          found = finding.call(root)
+          found && under?(path, found)
+        end
       end
 
-      # @return [Boolean]
-      def below?(real, root)
-        top = File.realpath(root)
-        real == top || real.start_with?(File.join(top, ""))
+      # @return [String, nil] where a root is; nil: it is not there, and allows nothing
+      def real(root)
+        Handle.of_folder(root)
       rescue SystemCallError
-        false # a root that is not there allows nothing
+        nil
       end
 
-      # One folder is written in one way
+      # @return [Boolean] whether path is top or below it
+      def under?(path, top)
+        path, top = [ path, top ].map { Folder.composed(it) }
+        path == top || path.start_with?(File.join(top, ""))
+      end
+
+      # One folder is written in one way, as far as its words say
       #
       # @return [String]
       def tidy(where)
         path = where.to_s.strip
-        return path unless path.start_with?("/")
-
-        File.directory?(path) ? File.realpath(path) : File.expand_path(path)
-      rescue SystemCallError, ArgumentError
-        path
+        path.start_with?("/") && !path.include?("\0") ? File.expand_path(path) : path
       end
     end
   end
