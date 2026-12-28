@@ -34,6 +34,9 @@ module Htmseek
       # @return [String] with "\n" between lines, and without control characters
       def clean(text) = text.gsub(/\r\n?/, "\n").gsub("\f", "\n\n").gsub(CONTROL, "")
 
+      # @return [String] as a path is shown: without the characters that are not seen
+      def shown(path) = path.scrub("\uFFFD").gsub(UNSEEN, "")
+
       # One line that a database takes and a page can show: a head may say anything with escapes
       #
       # @return [String] valid UTF-8 without unseen characters, at most so long

@@ -24,8 +24,10 @@ class FilesPlaceTest < Minitest::Test
     File.stub(:exist?, asked) do
       File.stub(:realpath, asked) do
         File.stub(:directory?, asked) do
-          assert_nil refused("/srv/notes", roots: "/srv")
-          assert_equal "/srv/notes", Place.tidy(" /srv//notes/ ")
+          Dir.stub(:open, asked) do
+            assert_nil refused("/srv/notes", roots: "/srv")
+            assert_equal "/srv/notes", Place.tidy(" /srv//notes/ ")
+          end
         end
       end
     end
@@ -62,6 +64,10 @@ class FilesPlaceTest < Minitest::Test
 
   def test_without_roots_any_other_folder_is_allowed
     [ "", nil ].each { assert_nil refused("/srv/notes", roots: it) }
+  end
+
+  def test_an_empty_variable_is_as_none
+    [ "", File::PATH_SEPARATOR ].each { assert Place.allowed?("/anywhere", it), it.inspect }
   end
 
   def test_two_spellings_of_one_path_are_one_place

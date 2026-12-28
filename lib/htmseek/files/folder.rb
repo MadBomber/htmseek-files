@@ -11,16 +11,43 @@ module Htmseek
       KINDS = %w[md markdown txt text pdf rst org adoc asciidoc tex].freeze
       FLAGS = File::RDONLY | File::NOFOLLOW | File::NONBLOCK
       Limits = Gathered::Limits
+      # Where a file system keeps what it rescued: only root may look, and nothing in it is anybody's note
+      PASSED_OVER = "lost+found"
+
+      # A folder of the walk: its path, its key with "/" at the end, how deep it lies, and
+      # what the walk has found so far
+      Level = Data.define(:path, :below, :depth, :gathered) do
+        def path_of(name) = File.join(path, name)
+
+        def key_of(name) = below + Folder.composed(name)
+
+        # @return [Level] the folder of that name within this one
+        def inner(name) = with(path: path_of(name), below: "#{key_of(name)}/", depth: depth + 1)
+
+        def hold(words) = gathered.hold(below, words)
+
+        # @return [Boolean] whether it is gone into
+        def admitted?(trouble)
+          return hold(trouble) && false if trouble
+
+          gathered.folder(depth)
+          true
+        end
+      end
 
       # key      - the path below the folder, with "/"
       # readable - whether this process may read it
-      class Found < Data.define(:key, :size, :mtime, :readable)
+      # trouble  - what else keeps it from being read, in words, or nil
+      class Found < Data.define(:key, :size, :mtime, :readable, :trouble)
+        def initialize(trouble: nil, **) = super
+
         # @return [String, nil] why it cannot be read
-        def doubt = ("it may not be read" unless readable)
+        def doubt = trouble || ("it may not be read" unless readable)
       end
 
       # complete - false when something could not be looked at, so that files may be missing
-      Walk = Data.define(:files, :complete)
+      # held     - Array of Gathered::Held: what, and why
+      Walk = Data.define(:files, :complete, :held)
 
       # @param typed [String] such as "md, .txt pdf"
       # @return [Array<String>] without dots, in lower case
@@ -38,6 +65,9 @@ module Htmseek
 
       # @return [String] as all names are compared and kept
       def self.composed(text) = Handle.composed(text)
+
+      # @return [Array<String>] the composed names that more than one of the names gives
+      def self.clashes(names) = names.map { composed(it) }.tally.filter_map { |name, times| name if times > 1 }
 
       # @return [String] the name of what went wrong, such as "EACCES"
       def self.reason(error) = error.class.name.split("::").last
@@ -68,10 +98,11 @@ module Htmseek
       # @raise [NoFolder]
       def walk
         gathered = Gathered.new(@limits)
-        complete = list(root, "", 0, gathered)
+        list(Level.new(path: root, below: "", depth: 0, gathered:))
         raise NoFolder, "The folder is gone" unless there?
 
-        Walk.new(files: gathered.files.sort_by { [ -it.mtime.to_r, it.key ] }, complete:)
+        held = gathered.held
+        Walk.new(files: gathered.files.sort_by { [ -it.mtime.to_r, it.key ] }, complete: held.empty?, held:)
       end
 
       # @param key [String]
@@ -81,10 +112,8 @@ module Htmseek
       def open(key)
         full = inside(key)
         File.open(full, FLAGS, binmode: true) { |io| yield io, same(io, full, key) }
-      rescue Errno::ENOENT, Errno::ENOTDIR, Errno::ELOOP
-        raise NoFolder, "The folder is gone" unless there?
-
-        raise Missing, "The file is not there"
+      rescue Missing, Errno::ENOENT, Errno::ENOTDIR, Errno::ELOOP
+        absent(full)
       rescue SystemCallError => e
         raise Unreadable, "The file cannot be read (#{Folder.reason(e)})"
       end
@@ -113,65 +142,87 @@ module Htmseek
 
       def there? = File.directory?(root)
 
+      # A file that could not be opened as it was listed is gone only when nothing is at its
+      # path. Editors, rsync and git save by renaming a new file over the old one
+      #
+      # @param full [String, nil] nil: the key is none that is read here
+      def absent(full)
+        raise NoFolder, "The folder is gone" unless there?
+        raise Unreadable, "it was changed while it was read" if full && there_still?(full)
+
+        raise Missing, "The file is not there"
+      end
+
+      # @return [Boolean] whether a file is at the path, with no link on the way to it
+      def there_still?(full)
+        File.lstat(full).file? && Folder.composed(File.realpath(full)) == Folder.composed(full)
+      rescue SystemCallError
+        false
+      end
+
       def root_device = @root_device ||= File.stat(root).dev
 
       # @return [Boolean] whether the name is one of a file or folder that is read
-      def seen?(name) = !name.empty? && !name.start_with?(".") && !name.include?("\0")
+      def seen?(name) = !name.empty? && !name.start_with?(".") && !name.include?("\0") && name != PASSED_OVER
 
       def wanted?(name) = @endings.include?(File.extname(name).delete_prefix(".").downcase)
 
       # Adds the files of one folder, and of those within it. The names are read from the
       # open folder, after it was asked where it is
-      #
-      # @return [Boolean] whether all could be looked at
-      def list(folder, below, depth, gathered)
-        Dir.open(folder, encoding: Encoding::BINARY) do |dir|
-          next false unless Folder.composed(Handle.path(dir.fileno)) == Folder.composed(folder)
-
-          names = names_in(dir, gathered)
-          next false if names.empty? && mount?(dir)
-
-          names.map { look(folder, it, below, depth, gathered) }.all?
-        end
+      def list(level)
+        Dir.open(level.path, encoding: Encoding::BINARY) { look_through(it, level) }
       rescue Errno::ENOENT, Errno::ENOTDIR
-        true # it went while it was looked at
+        nil # it went while it was looked at
       rescue SystemCallError => e
-        raise NoFolder, "The folder cannot be read (#{Folder.reason(e)})" if below.empty?
+        why = Folder.reason(e)
+        raise NoFolder, "The folder cannot be read (#{why})" if level.below.empty?
 
-        false
+        level.hold("this folder may not be read (#{why})")
       end
 
-      # @return [Array<String>] those that are read, composed spellings first
-      def names_in(dir, gathered)
-        names = dir.each_child.filter_map do |raw|
-          gathered.entry
-          name = Folder.name_of(raw)
-          name if name && seen?(name)
+      def look_through(dir, level)
+        return level.hold("this folder changed while it was listed") unless Folder.composed(Handle.path(dir.fileno)) == Folder.composed(level.path)
+
+        names = names_in(dir)
+        return level.hold("this is an empty folder on another disk") if names.empty? && mount?(dir)
+
+        look_at(level, names)
+      end
+
+      # @return [Enumerator] all names in an open folder, as the system gives them
+      def children(dir) = dir.each_child
+
+      # @return [Array<String>] those that are read
+      def names_in(dir) = children(dir).filter_map { Folder.name_of(it) }.select { seen?(it) }
+
+      # Looks at each name. Of names that differ only in how their accents are written, none
+      # is chosen silently
+      def look_at(level, names)
+        clashes = Folder.clashes(names)
+        names.each do |name|
+          level.gathered.entry
+          trouble = "another name here differs only in how its accents are written; rename one" if clashes.include?(Folder.composed(name))
+          look(level, name, trouble)
         end
-        names.sort_by { Folder.composed(it) == it ? 0 : 1 }
       end
 
       # An empty folder on another disk than the one that was attached may be a disk that has
       # not come up: what was in it is not to be taken for deleted
       def mount?(dir) = IO.for_fd(dir.fileno, autoclose: false).stat.dev != root_device
 
-      # @return [Boolean] whether it could be looked at
-      def look(folder, name, below, depth, gathered)
-        full = File.join(folder, name)
-        key = below + Folder.composed(name)
+      def look(level, name, trouble)
+        full = level.path_of(name)
         stat = File.lstat(full)
         if stat.directory?
-          deeper = depth + 1
-          gathered.folder(deeper)
-          return list(full, "#{key}/", deeper, gathered)
+          inner = level.inner(name)
+          list(inner) if inner.admitted?(trouble)
+        elsif stat.file? && wanted?(name)
+          level.gathered.file(found(level.key_of(name), stat, File.readable?(full)).with(trouble:))
         end
-
-        gathered.file(found(key, stat, File.readable?(full))) if stat.file? && wanted?(key)
-        true
       rescue Errno::ENOENT, Errno::ENOTDIR
-        true
-      rescue SystemCallError
-        false
+        nil
+      rescue SystemCallError => e
+        level.hold("a name in this folder may not be looked at (#{Folder.reason(e)})")
       end
 
       def found(key, stat, readable) = Found.new(key:, size: stat.size, mtime: stat.mtime, readable:)

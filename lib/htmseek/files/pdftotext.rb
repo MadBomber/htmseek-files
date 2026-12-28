@@ -55,7 +55,8 @@ module Htmseek
           begin
             collect(pid, out, deadline)
           ensure
-            feeder.join
+            # A file on a disk that does not answer must not hold the reading
+            feeder.join([ deadline - now, 0 ].max) || feeder.kill.join
           end
         end
       end

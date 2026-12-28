@@ -16,6 +16,7 @@ module Htmseek
       HINT = "The full path of a folder on the server, such as /home/me/notes. Hidden files and links are not read. " \
              "Whether it is there is seen when it is read."
       FIVE_MINUTES = Rational(1, 12) # of an hour
+      MOST_HELD = 10 # folders that are named, each of which takes a place among the new files
       SETTINGS = File.expand_path("../../../config/settings.yml", __dir__)
 
       def self.about
@@ -36,7 +37,8 @@ module Htmseek
       def list
         check_endings
         listing = reader.listing
-        entries = listing.files.map { Entry.new(key: it.key, stamp: it.stamp, doubt: it.doubt) }
+        held = listing.held.first(MOST_HELD).map { |folder| Entry.new(key: folder.key, doubt: folder.reason) }
+        entries = held + listing.files.map { Entry.new(key: it.key, stamp: it.stamp, doubt: it.doubt) }
         Listing.new(entries:, complete: listing.complete)
       rescue NoFolder => e
         raise Unavailable, e.message
@@ -50,8 +52,10 @@ module Htmseek
       # @return [Htmseek::Document]
       # @raise [Htmseek::Gone, Htmseek::Skip, Htmseek::Unavailable, Later]
       def fetch(entry)
-        key = entry.key
-        within_budget { Source.document(key, reader.read(key)) }
+        doubt = entry.doubt
+        raise Unreadable, doubt if doubt
+
+        within_budget(entry) { read(entry.key) }
       rescue Missing => e
         raise Gone, e.message
       rescue Nothing => e
@@ -68,9 +72,8 @@ module Htmseek
         kind.method_defined?(:keep?) ? kind.new(reason, keep:) : kind.new(reason)
       end
 
- # @param key [String]
- # @param note
- [ Note ]
+      # @param key [String]
+      # @param note [Note]
       # @return [Htmseek::Document]
       def self.document(key, note)
         folder = File.dirname(key)
@@ -78,10 +81,12 @@ module Htmseek
                      facets: folder == "." ? {} : { "folder" => Decoding.line(folder, Note::LONGEST) },
                      people: note.authors.map { Person.new(name: it) },
                      terms: note.tags.map { Term.new(vocabulary: TAGS.name, code: it, name: it) },
-                     details: { "path" => key })
+                     details: { "path" => Decoding.shown(key) })
       end
 
       private
+
+      def read(key) = Source.document(key, reader.read(key))
 
       def check_endings
         refused = Folder.refused_endings(endings)
@@ -95,13 +100,23 @@ module Htmseek
       # nothing that says "later"; its stamp is not noted, so it is asked for again
       #
       # @yieldreturn [Htmseek::Document]
-      def within_budget
+      def within_budget(entry)
+        budget = budgets[changed?(entry) ? :changed : :rest] || budgets[:rest]
         raise Later, "left for the next reading: this one has taken enough" if budget.spent?
 
         yield.tap { budget.spend(it.text.bytesize) }
       end
 
-      def budget = @budget ||= Budget.new
+      # The core asks for new files before changed ones, so what was changed since the last
+      # reading has a share of its own, which new files cannot use up
+      def budgets
+        @budgets ||= { rest: Budget.new, changed: Budget.new(bytes: Budget::BYTES / 2, seconds: Budget::SECONDS / 2) }
+      end
+
+      # @return [Boolean] whether the file of the entry was written since the last reading
+      def changed?(entry)
+        entry.stamp.to_s.split(":")[1].to_i >= (attached.last_read_at&.to_i || Float::INFINITY)
+      end
 
       def endings = Folder.endings(setting("endings"))
 

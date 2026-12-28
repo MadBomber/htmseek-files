@@ -108,7 +108,7 @@ class FilesSourceTest < Minitest::Test
   def test_one_reading_takes_only_so_much_and_leaves_the_rest
     3.times { write("#{it}.md", "words #{it} " * 10) }
     source = source_of
-    source.instance_variable_set(:@budget, Htmseek::Files::Budget.new(bytes: 100, seconds: 60))
+    source.instance_variable_set(:@budgets, { rest: Htmseek::Files::Budget.new(bytes: 100, seconds: 60) })
     keys = source.list.entries.map(&:key).sort
 
     assert_equal 2, keys.first(2).map { source.fetch(Htmseek::Entry.new(key: it)) }.size

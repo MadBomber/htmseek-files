@@ -10,15 +10,28 @@ module Htmseek
         def initialize(files: 50_000, folders: 10_000, entries: 200_000, depth: 32) = super
       end
 
+      # A folder that could not be looked through, and why, in words
+      Held = Data.define(:key, :reason)
+
       def initialize(limits)
         @limits  = limits
         @files   = {}
-        @folders = 0
-        @entries = 0
+        @counts  = Hash.new(0)
+        @held    = []
       end
 
       # @return [Array] what was found, one for each key
       def files = @files.values
+
+      # @return [Array<Held>] what keeps the listing from being complete
+      attr_reader :held
+
+      # @param key [String] of the folder, with "/" at its end; empty for the one that was attached
+      # @param words [String] what is the matter with it
+      def hold(key, words)
+        key = "./" if key.empty?
+        @held << Held.new(key:, reason: "#{words}, so nothing of this source is taken for deleted") unless @held.any? { it.key == key }
+      end
 
       # Of two names that give one key, the first stays
       #
@@ -34,11 +47,11 @@ module Htmseek
         deepest = @limits.depth
         too_much("goes deeper than #{deepest} folders") if depth > deepest
 
-        within(@folders += 1, :folders)
+        within(@counts[:folders] += 1, :folders)
       end
 
       # @raise [NoFolder]
-      def entry = within(@entries += 1, :entries)
+      def entry = within(@counts[:entries] += 1, :entries)
 
       private
 

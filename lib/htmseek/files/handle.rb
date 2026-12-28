@@ -16,8 +16,16 @@ module Htmseek
       #   last asked for by, so compare it composed
       # @raise [SystemCallError]
       def path(fileno, platform: RUBY_PLATFORM)
-        named = platform.include?("darwin") ? asked(fileno) : File.readlink("/proc/self/fd/#{fileno}")
+        named = platform.include?("darwin") ? asked(fileno) : linked(fileno)
         named.dup.force_encoding(Encoding::UTF_8)
+      end
+
+      # @return [String] as Linux tells it
+      # @raise [NoFolder] without /proc
+      def linked(fileno)
+        File.readlink("/proc/self/fd/#{fileno}")
+      rescue Errno::ENOENT
+        raise NoFolder, "This system cannot tell where an opened file is; /proc is needed"
       end
 
       # @return [String]

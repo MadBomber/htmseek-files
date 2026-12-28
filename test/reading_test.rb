@@ -120,6 +120,27 @@ class FilesAwayTest < ActiveSupport::TestCase
   end
 end
 
+# What holds a listing incomplete is told where an operator looks: at the reading
+class FilesHeldReadingTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include FolderCase
+
+  test "a folder that may not be read is named by the reading, and nothing is forgotten" do
+    skip "root reads everything" if as_root?
+    write("a.md", "Words that stay, the held test says.\n")
+    write("shut/b.md", "Words behind a door, the held test says.\n")
+    source = ::Source.create(collection_id: make_collection.id, kind: "files", name: "Notes", where: dir, every_hours: 24)
+    Htmseek::Memory::Steps.stub(:request, 0) do
+      source.check and perform_enqueued_jobs(only: [ ReadSourceJob, ImportNextDocumentJob ])
+      File.chmod(0, File.join(dir, "shut"))
+      source.refresh.check and perform_enqueued_jobs(only: [ ReadSourceJob, ImportNextDocumentJob ])
+    end
+
+    assert_match %r{\Ashut/: .*may not be read.*taken for deleted}, source.last_reading.error
+    assert_equal 2, ::Document.live.where(collection_id: source.collection_id).count
+  end
+end
+
 # Who may make a folder a source
 class FilesSourcePageTest < ActionDispatch::IntegrationTest
   include FolderCase

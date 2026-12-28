@@ -52,6 +52,15 @@ class FilesPdftotextTest < Minitest::Test
     assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 10
   end
 
+  def test_a_file_that_is_slow_to_read_does_not_hold_the_reading
+    slow = Object.new
+    slow.define_singleton_method(:read) { |_| sleep 30 }
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    assert_equal "done", program("print 'done'", seconds: 1).text(slow)
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 10
+  end
+
   def test_no_process_is_left
     run_on(program("print 1"))
     assert_raises(Unreadable) { run_on(program("sleep 30", seconds: 0.2)) }

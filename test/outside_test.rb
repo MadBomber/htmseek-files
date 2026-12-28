@@ -81,6 +81,12 @@ class FilesOutsideTest < Minitest::Test
     end
   end
 
+  def test_a_linux_without_proc_is_told_as_it_is
+    File.stub(:readlink, ->(_) { raise Errno::ENOENT }) do
+      assert_match(%r{/proc is needed}, assert_raises(NoFolder) { Handle.path(7, platform: "x86_64-linux") }.message)
+    end
+  end
+
   def test_the_path_of_a_handle_is_asked_for_on_linux_too
     File.stub(:readlink, ->(path) { "/named/by#{path}".b }) do
       assert_equal "/named/by/proc/self/fd/7", Handle.path(7, platform: "x86_64-linux")

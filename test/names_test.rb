@@ -23,6 +23,13 @@ class FilesNamesTest < Minitest::Test
     assert_equal "two", folder.open("r\u00E9s/#{TOGETHER}.md") { |io, _| io.read }
   end
 
+  # macOS finds a file by either spelling, so the comparison itself is asked too
+  def test_both_spellings_compare_alike
+    refute_equal APART, TOGETHER
+    assert_equal TOGETHER, Folder.composed(APART)
+    assert Place.under?("/a/#{APART}/b", "/a/#{TOGETHER}")
+  end
+
   def test_a_folder_named_so_is_read
     write("re\u0301s/a.md", "words")
 
