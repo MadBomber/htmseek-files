@@ -37,7 +37,7 @@ module Htmseek
       # @raise [NoFolder]
       def listing
         walk = @folder.walk
-        Listing.new(files: walk.files.map { Listed.of(it, stamp(it)) }, complete: walk.complete)
+        Listing.new(files: walk.files.map { Listed.of(it, stamp(**it.to_h)) }, complete: walk.complete)
       end
 
       # @param key [String]
@@ -53,15 +53,14 @@ module Htmseek
         end
       end
 
-      # Size and time of change, and what else would have it read differently
+      # Size and time of change, and what else would have it read differently: what
+      # Folder::Found says of a file
       #
-      # @param found [Folder::Found]
       # @return [String]
-      def stamp(found)
-        time = found.mtime
-        [ found.size, time.to_i, time.nsec, "v#{VERSION}",
-          *(program_mark if pdf?(found.key)),
-          *("too-large" if too_large?(found.size, found.key)),
+      def stamp(key:, size:, mtime:, **)
+        [ size, mtime.to_i, mtime.nsec, "v#{VERSION}",
+          *(program_mark if pdf?(key)),
+          *("too-large" if too_large?(size, key)),
           *("file-date" if @file_dates) ].join(":")
       end
 
