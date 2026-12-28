@@ -1,0 +1,69 @@
+# frozen_string_literal: true
+
+require "rbconfig"
+require_relative "files_case"
+
+# The program is stood in for by Ruby, but for one test of the real one
+class FilesPdftotextTest < Minitest::Test
+  include FolderCase
+
+  def program(code, **limits) = Pdftotext.new(command: [ RbConfig.ruby, "--disable-gems", "-e", code ], **limits)
+
+  def run_on(pdftotext, content = "input")
+    File.open(write("in.pdf", content), "rb") { pdftotext.text(it) }
+  end
+
+  def test_gives_what_the_program_writes_of_what_it_reads
+    assert_equal "INPUT", run_on(program("$stdout.write($stdin.read.upcase)"))
+  end
+
+  def test_a_program_that_is_not_there
+    absent = Pdftotext.new(command: [ "htmseek-no-such-program" ])
+
+    refute absent.available?
+    assert_raises(Pdftotext::Absent) { run_on(absent) }
+    assert program("").available?
+  end
+
+  def test_the_name_of_a_program_is_looked_for_in_the_path
+    write("bin/pdftotext", "#!/bin/sh\n").then { File.chmod(0o755, it) }
+
+    assert Pdftotext.new.available?(path: File.join(dir, "bin"))
+    refute Pdftotext.new.available?(path: File.join(dir, "no"))
+  end
+
+  def test_a_program_that_fails_has_read_nothing_and_its_words_are_not_passed_on
+    error = assert_raises(Nothing) { run_on(program("$stderr.puts('secret words'); exit 1")) }
+
+    refute_match(/secret/, error.message)
+  end
+
+  def test_too_much_text_is_refused_and_the_program_stopped
+    error = assert_raises(Nothing) { run_on(program("loop { $stdout.write('x' * 65536) }", most: 100_000)) }
+
+    assert_match(/text/, error.message)
+  end
+
+  def test_a_program_that_takes_too_long_is_stopped
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    assert_raises(Unreadable) { run_on(program("sleep 30", seconds: 0.5)) }
+    assert_raises(Unreadable) { run_on(program("$stdout.close; sleep 30", seconds: 0.5)) }
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 10
+  end
+
+  def test_no_process_is_left
+    run_on(program("print 1"))
+    assert_raises(Unreadable) { run_on(program("sleep 30", seconds: 0.2)) }
+
+    assert_raises(Errno::ECHILD) { Process.wait(-1, Process::WNOHANG) }
+  end
+
+  def test_the_real_program_reads_a_pdf
+    real = Pdftotext.new
+    skip "pdftotext is not installed" unless real.available?
+
+    assert_match "Mosses keep water", File.open(File.join(FIXTURES, "paper.pdf"), "rb") { real.text(it) }
+    assert_raises(Nothing) { run_on(real, "no pdf") }
+  end
+end

@@ -1,0 +1,115 @@
+# frozen_string_literal: true
+
+require "io/wait"
+
+module Htmseek
+  module Files
+    # Lists the files of a folder, each with a stamp, and reads one as a Note
+    class Reader
+      # Raised when the same file would be read in another way than before
+      VERSION   = 1
+      LARGEST   = 100 * 1024 * 1024 # bytes of a file
+      MOST_TEXT = 10 * 1024 * 1024  # bytes of a text file, as of the text of a PDF
+      MARKDOWN  = %w[md markdown].freeze
+
+      FILE_DATES = false
+
+      # doubt - why it cannot be read, or nil
+      class Listed < Data.define(:key, :stamp, :doubt)
+        def self.of(found, stamp) = new(key: found.key, stamp:, doubt: found.doubt)
+      end
+
+      # complete - as Folder::Walk has it
+      Listing = Data.define(:files, :complete)
+
+      # @param folder [Folder]
+      # @param pdftotext [Pdftotext] or what answers available? and text(io)
+      # @param largest [Integer] bytes; a larger file is not read
+      # @param file_dates [Boolean] whether a file without a date has that of its last change
+      def initialize(folder, pdftotext: Pdftotext.new, largest: LARGEST, file_dates: FILE_DATES)
+        @folder     = folder
+        @pdftotext  = pdftotext
+        @largest    = largest
+        @file_dates = file_dates
+      end
+
+      # @return [Listing]
+      # @raise [NoFolder]
+      def listing
+        walk = @folder.walk
+        Listing.new(files: walk.files.map { Listed.of(it, stamp(it)) }, complete: walk.complete)
+      end
+
+      # @param key [String]
+      # @return [Note]
+      # @raise [Missing, Nothing, Unreadable, NoFolder]
+      def read(key)
+        @folder.open(key) do |io, found|
+          too_large(key) if too_large?(found.size, key)
+          note = pdf?(key) ? pdf(io, key) : plain(bytes(io, key), key)
+          raise Nothing, "no text in it" if note.body.empty?
+
+          @file_dates ? note.dated(found.mtime) : note
+        end
+      end
+
+      # Size and time of change, and what else would have it read differently
+      #
+      # @param found [Folder::Found]
+      # @return [String]
+      def stamp(found)
+        time = found.mtime
+        [ found.size, time.to_i, time.nsec, "v#{VERSION}",
+          *(program_mark if pdf?(found.key)),
+          *("too-large" if too_large?(found.size, found.key)),
+          *("file-date" if @file_dates) ].join(":")
+      end
+
+      # @return [Integer] bytes that a file of this key may have
+      def most(key) = { "pdf" => @largest }.fetch(ending(key)) { [ @largest, MOST_TEXT ].min }
+
+      # Reads no further than may be read, however the file grows meanwhile
+      #
+      # @return [String]
+      def bytes(io, key)
+        limit = most(key)
+        read = io.read(limit + 1).to_s
+        too_large(key) if read.bytesize > limit
+        read
+      end
+
+      private
+
+      # Whether the program is there, so that PDFs are read again once it is
+      def program_mark = @pdftotext.available? ? "pdftotext" : "no-pdftotext"
+
+      def too_large?(size, key) = size > most(key)
+
+      def ending(key) = File.extname(key).delete_prefix(".").downcase
+
+      def pdf?(key) = ending(key) == "pdf"
+
+      def too_large(key) = raise(Nothing, "it is larger than #{most(key).fdiv(1024 * 1024).ceil} MB")
+
+      # @return [Note]
+      def plain(bytes, key)
+        text = Decoding.text(bytes)
+        raise Nothing, "it is not a text file" if Decoding.binary?(text)
+
+        Note.from(Decoding.clean(text), name: File.basename(key), markdown: MARKDOWN.include?(ending(key)))
+      end
+
+      # @return [Note]
+      def pdf(io, key)
+        not_installed unless @pdftotext.available?
+
+        text = Decoding.clean(Decoding.text(@pdftotext.text(io)))
+        Note.from(text, name: File.basename(key), markdown: false)
+      rescue Pdftotext::Absent
+        not_installed
+      end
+
+      def not_installed = raise(Nothing, "pdftotext is not installed")
+    end
+  end
+end
