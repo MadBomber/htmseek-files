@@ -16,12 +16,10 @@ module Htmseek
       HINT = "The full path of a folder on the server, such as /home/me/notes. Hidden files and links are not read. " \
              "Whether it is there is seen when it is read."
       FIVE_MINUTES = Rational(1, 12) # of an hour
-      MOST_HELD = 10 # folders that are named, each of which takes a place among the new files
+      MOST_HELD = 10 # folders that are named as in doubt
       SETTINGS = File.expand_path("../../../config/settings.yml", __dir__)
 
       def self.about
-        # STOPGAP(6.2A): a new source starts at once a day and cannot be set below 6 hours.
-        # Once the core reads shortest and every, a folder is listed every 5 minutes
         SourceInfo.new(kind: "files", title: "Folder", description: "The Markdown, text and PDF files of a folder on the server",
                        noun: "folders", where_label: "Folder", where_hint: HINT, key_scope: :source,
                        when_changed: "replace", when_deleted: "forget", every: FIVE_MINUTES, shortest: FIVE_MINUTES,
@@ -44,32 +42,23 @@ module Htmseek
         raise Unavailable, e.message
       end
 
-      # STOPGAP(6.2A): a Skip counts as a failed document and is asked for again at every
-      # reading, until the core remembers it with its stamp. An emptied file keeps its old
-      # text until then: see skip
+      # What has nothing to keep is a Skip: the core remembers it with its stamp and asks
+      # again when the file has changed. A file that lost its text is not kept either
       #
       # @param entry [Htmseek::Entry]
       # @return [Htmseek::Document]
-      # @raise [Htmseek::Gone, Htmseek::Skip, Htmseek::Unavailable, Later]
+      # @raise [Htmseek::Gone, Htmseek::Skip, Htmseek::Unavailable]
       def fetch(entry)
         doubt = entry.doubt
         raise Unreadable, doubt if doubt
 
-        within_budget(entry) { read(entry.key) }
+        read(entry.key)
       rescue Missing => e
         raise Gone, e.message
       rescue Nothing => e
-        raise Source.skip(e.message, keep: !e.is_a?(Empty))
+        raise Skip.new(e.message, keep: !e.is_a?(Empty))
       rescue NoFolder => e
         raise Unavailable, e.message
-      end
-
-      # STOPGAP(6.2A): Skip takes keep: once batch A is merged. false: what was kept of the
-      # document is to be withdrawn
-      #
-      # @return [StandardError] the Skip to raise
-      def self.skip(reason, keep:, kind: Htmseek::Skip)
-        kind.method_defined?(:keep?) ? kind.new(reason, keep:) : kind.new(reason)
       end
 
       # @param key [String]
@@ -94,28 +83,6 @@ module Htmseek
 
         raise Unavailable, "Files ending in #{refused.map { ".#{it}" }.join(", ")} are never read; take that out of the endings. " \
                            "Read are #{Folder::KINDS.join(", ")}."
-      end
-
-      # STOPGAP(6.2A): see Budget. What is left fails for this reading, as the contract has
-      # nothing that says "later"; its stamp is not noted, so it is asked for again
-      #
-      # @yieldreturn [Htmseek::Document]
-      def within_budget(entry)
-        budget = budgets[changed?(entry) ? :changed : :rest] || budgets[:rest]
-        raise Later, "left for the next reading: this one has taken enough" if budget.spent?
-
-        yield.tap { budget.spend(it.text.bytesize) }
-      end
-
-      # The core asks for new files before changed ones, so what was changed since the last
-      # reading has a share of its own, which new files cannot use up
-      def budgets
-        @budgets ||= { rest: Budget.new, changed: Budget.new(bytes: Budget::BYTES / 2, seconds: Budget::SECONDS / 2) }
-      end
-
-      # @return [Boolean] whether the file of the entry was written since the last reading
-      def changed?(entry)
-        entry.stamp.to_s.split(":")[1].to_i >= (attached.last_read_at&.to_i || Float::INFINITY)
       end
 
       def endings = Folder.endings(setting("endings"))
