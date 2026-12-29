@@ -33,20 +33,13 @@ module Htmseek
         @file_dates = file_dates
       end
 
-      # STOPGAP(6.2A): the core asks for new files in this order and cannot say which failed
-      # before, so those that cost little come first and those that must fail come last
+      # The newest files first, as the folder gives them: the core decides what one reading takes
       #
       # @return [Listing]
       # @raise [NoFolder]
       def listing
         walk = @folder.walk
-        files = walk.files.sort_by { |found| turn(**found.to_h) }
-        Listing.new(files: files.map { Listed.of(it, stamp(**it.to_h)) }, complete: walk.complete, held: walk.held)
-      end
-
-      # @return [Array] what a file is ordered by: text before PDF, small before large
-      def turn(key:, size:, readable:, **)
-        [ size.zero? || too_large?(size, key) || !readable ? 1 : 0, { "pdf" => 1 }.fetch(ending(key), 0), size, key ]
+        Listing.new(files: walk.files.map { Listed.of(it, stamp(**it.to_h)) }, complete: walk.complete, held: walk.held)
       end
 
       # @param key [String]

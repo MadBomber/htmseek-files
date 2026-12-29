@@ -104,37 +104,14 @@ class FilesSourceTest < Minitest::Test
     assert_match(/\.key/, assert_raises(Htmseek::Unavailable) { source_of(endings: "md, key").list }.message)
   end
 
-  # STOPGAP(6.2A): until the core keeps the budget of a reading itself
-  def test_one_reading_takes_only_so_much_and_leaves_the_rest
-    3.times { write("#{it}.md", "words #{it} " * 10) }
-    source = source_of
-    source.instance_variable_set(:@budgets, { rest: Htmseek::Files::Budget.new(bytes: 100, seconds: 60) })
-    keys = source.list.entries.map(&:key).sort
+  def test_what_has_nothing_to_keep_is_skipped_and_an_emptied_file_is_not_kept
+    write("empty.md", "")
+    write("blob.txt", "\x00\x01\x02".b * 20)
 
-    assert_equal 2, keys.first(2).map { source.fetch(Htmseek::Entry.new(key: it)) }.size
-    error = assert_raises(Htmseek::Files::Later) { source.fetch(Htmseek::Entry.new(key: keys.last)) }
+    empty, blob = %w[empty.md blob.txt].map { |key| assert_raises(Htmseek::Skip) { source_of.fetch(Htmseek::Entry.new(key:)) } }
 
-    assert_match(/next reading/, error.message)
-  end
-
-  def test_a_budget_ends_with_its_time_too
-    time = 0
-    budget = Htmseek::Files::Budget.new(bytes: 100, seconds: 10, clock: -> { time })
-
-    refute budget.spent?
-    time = 10
-    assert budget.spent?
-  end
-
-  def test_says_whether_the_old_text_is_to_stay_once_the_core_can_be_told
-    newer = Class.new(StandardError) do
-      attr_reader :keep
-      def initialize(reason, keep: true) = super(reason).then { @keep = keep }
-      def keep? = keep
-    end
-
-    assert_equal false, Htmseek::Files::Source.skip("no text in it", keep: false, kind: newer).keep
-    assert_equal "too large", Htmseek::Files::Source.skip("too large", keep: true, kind: Htmseek::Skip).message
+    assert_equal [ "no text in it", false ], [ empty.message, empty.keep? ]
+    assert_equal [ "it is not a text file", true ], [ blob.message, blob.keep? ]
   end
 
   def test_refuses_what_is_no_folder_in_words

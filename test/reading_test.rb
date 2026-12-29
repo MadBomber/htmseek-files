@@ -167,6 +167,79 @@ class FilesAwayTest < ActiveSupport::TestCase
   end
 end
 
+# The core keeps the budget of a reading, and remembers what brought no document: the plugin has no say in either
+class FilesBudgetReadingTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include FolderCase
+
+  MEGABYTE = 1_000_000
+
+  def attach(**own)
+    ::Source.create(collection_id: make_collection.id, kind: "files", name: "Notes", where: dir, every_hours: 24, own_settings: own.transform_keys(&:to_s))
+  end
+
+  # Reads it, and stores no document in the memory
+  #
+  # @return [Reading]
+  def read(source)
+    reading = source.refresh.check(trigger: "manual")
+    perform_enqueued_jobs(only: ReadSourceJob)
+    reading.refresh
+  end
+
+  def counts(reading) = reading.values.values_at(:added, :left_over, :skipped, :failed, :error)
+
+  test "a folder larger than a reading's budget arrives over several readings, and nothing is held against what was left" do
+    8.times { |number| write("note#{number}.txt", "words of the note #{number} ".ljust(45, ".") * (MEGABYTE / 10)) } # 4.5 MB each, 36 in all
+    source = attach(reading_megabytes: 30)
+    first  = read(source)
+
+    assert_equal [ 7, 1, 0, 0, nil ], counts(first), "the one that goes beyond 30 MB is still taken"
+    assert_equal 0, source.refusals_dataset.count, "what is left for the next reading is no refusal"
+    assert_predicate first, :complete
+    assert_equal [ 1, 0, 0, 0, nil ], counts(read(source))
+    assert_equal [ 0, 0, 0, 0, nil ], counts(read(source))
+    assert_equal [ 8, 0, 0 ], [ ::Document.live.where(collection_id: source.collection_id).count, source.refusals_dataset.count, source.refresh.failures ]
+  end
+
+  test "an empty note is asked for once, and again when it has changed" do
+    write("empty.md", "")
+    write("ferns.md", "Ferns like shade, the budget test says.\n")
+    source = attach
+    asked  = []
+    whole  = Htmseek::Files::Reader.instance_method(:read)
+    Htmseek::Files::Reader.define_method(:read) { |key| asked << key and whole.bind_call(self, key) }
+
+    assert_equal [ 1, 0, 1, 0, nil ], counts(read(source))
+    assert_equal [ 0, 0, 1, 0, nil ], counts(read(source))
+    assert_equal %w[empty.md ferns.md], asked.sort, "not a second time"
+    assert_equal [ [ "empty.md", "no text in it" ] ], source.refusals_dataset.select_map(%i[key reason])
+
+    write("empty.md", "It has words now, the budget test says.\n")
+    assert_equal [ 1, 0, 0, 0, nil ], counts(read(source))
+    assert_equal 0, source.refusals_dataset.count
+  ensure
+    Htmseek::Files::Reader.define_method(:read, whole)
+  end
+
+  test "a note that was emptied is withdrawn, as its source's settings say" do
+    write("ferns.md", "Ferns like shade, the budget test says.\n")
+    source = attach
+    read(source)
+    write("ferns.md", "")
+    emptied = read(source)
+
+    assert_equal [ 1, 0 ], [ emptied.gone, emptied.failed ]
+    assert_equal 0, ::Document.live.where(collection_id: source.collection_id).count
+  end
+
+  test "a new folder is read every five minutes, and can be" do
+    source = ::Source.new(kind: "files").paced
+
+    assert_equal [ 5, "every 5 minutes" ], [ source.every_minutes, source.interval_choices.key(5) ]
+  end
+end
+
 # What holds a listing incomplete is told where an operator looks: among what the source's page lists as
 # not taken, as an entry in doubt (step 6.2 A; until then the reading named it as a failure)
 class FilesHeldReadingTest < ActiveSupport::TestCase
