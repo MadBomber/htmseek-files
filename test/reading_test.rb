@@ -102,16 +102,19 @@ class FilesReadingTest < ActiveSupport::TestCase
     assert_equal 1, replacing(source)
   end
 
+  # With step 6.2 A the core remembers what brought no document: it is "not taken", with its reason, on the source's page
   test "a file with nothing to keep is told of with its reason and no contents" do
     write("empty.md", "")
     write("blob.txt", "secret\u0000\u0001")
     source = attach
 
-    assert_equal [ 0, 0, 0, 2 ], read(source)
-    error = source.last_reading.error
+    assert_equal [ 0, 0, 0, 0 ], read(source), "they are not taken, and that is no failure"
+    reading = source.last_reading
+    reasons = source.refusals_dataset.select_order_map(%i[key what reason])
 
-    assert_match(/no text in it|not a text file/, error)
-    refute_match(/secret/, error)
+    assert_equal [ 2, nil ], [ reading.skipped, reading.error ]
+    assert_equal %w[blob.txt empty.md], reasons.map(&:first)
+    reasons.each { |_, what, reason| assert_match(/no text in it|not a text file/, reason, what) && refute_match(/secret/, reason) }
   end
 end
 
@@ -164,12 +167,13 @@ class FilesAwayTest < ActiveSupport::TestCase
   end
 end
 
-# What holds a listing incomplete is told where an operator looks: at the reading
+# What holds a listing incomplete is told where an operator looks: among what the source's page lists as
+# not taken, as an entry in doubt (step 6.2 A; until then the reading named it as a failure)
 class FilesHeldReadingTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
   include FolderCase
 
-  test "a folder that may not be read is named by the reading, and nothing is forgotten" do
+  test "a folder that may not be read is named as in doubt, and nothing is forgotten" do
     skip "root reads everything" if as_root?
     write("a.md", "Words that stay, the held test says.\n")
     write("shut/b.md", "Words behind a door, the held test says.\n")
@@ -180,7 +184,12 @@ class FilesHeldReadingTest < ActiveSupport::TestCase
       source.refresh.check and perform_enqueued_jobs(only: [ ReadSourceJob, ImportNextDocumentJob ])
     end
 
-    assert_match %r{\Ashut/: .*may not be read.*taken for deleted}, source.last_reading.error
+    key, what, reason = source.refusals_dataset.select_map(%i[key what reason]).first
+    reading = source.last_reading
+
+    assert_equal [ "shut/", "doubt" ], [ key, what ]
+    assert_match(/may not be read.*taken for deleted/, reason)
+    assert_equal [ false, 1, 0, nil ], reading.values.values_at(:complete, :skipped, :failed, :error), "a doubt is no failure of the reading"
     assert_equal 2, ::Document.live.where(collection_id: source.collection_id).count
   end
 end
