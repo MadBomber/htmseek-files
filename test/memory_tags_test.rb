@@ -32,4 +32,26 @@ class FilesMemoryTagsTest < ActiveSupport::TestCase
     read(source)
     assert_equal [ %w[files:projekt:grosse], 1 ], [ tags_of(ferns.refresh), Htmseek::ResultSet.new(Htmseek::Query.read("f=term..files%3Ashade"), collection.refresh).total ]
   end
+
+  test "a folder that was read before its tags were tags gets them without being read again" do
+    write("moss.md", "---\ntags: shade\n---\n# Moss\n\nMoss likes shade, the older tags test says.\n")
+    collection = make_collection
+    source     = ::Source.create(collection_id: collection.id, kind: "files", name: "Notes", where: dir, every_hours: 24)
+    read(source)
+    moss = ::Document.first(collection_id: collection.id, key: "moss.md")
+    HTM.db[:htmseek_filings].where(document_id: moss.id).delete
+    HTM.db[:node_tags].where(node_id: moss.node_ids).delete
+    read(source)
+    assert_empty tags_of(moss), "the file is as it was"
+
+    assert_equal 1, Htmseek::Memory::Refiling.new(collection).call
+    assert_equal %w[files:shade], tags_of(moss)
+  end
+
+  test "a collection without a folder leaves the prefix to the models" do
+    notes, other = make_collection("Notes"), make_collection("No folder")
+    ::Source.create(collection_id: notes.id, kind: "files", name: "Notes", where: dir, every_hours: 24)
+
+    assert_equal [ "Only documents have tags there", nil ], [ notes, other ].map { |one| one.within { HTM::TagService.tag_problem("files:pdf") } }
+  end
 end
