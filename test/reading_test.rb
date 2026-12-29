@@ -58,6 +58,50 @@ class FilesReadingTest < ActiveSupport::TestCase
     assert_equal 0, replacing(source)
   end
 
+  def change_ferns(words) = write("ferns.md", "# Ferns\n\nFerns like #{words}, the reading test says now.\n")
+  def take_away(key)      = File.delete(File.join(dir, key))
+
+  test "a source whose settings are changed handles the next change and the next removal as they say now" do
+    notes
+    write("moss.md", "Mosses keep water, the reading test says.\n")
+    source = attach
+    read(source)
+    change_ferns("rain")
+    take_away("moss.md")
+
+    assert_equal [ 0, 1, 1, 0 ], read(source)
+    assert_equal [ [ "ferns.md", "garden/slugs.txt" ], 1 ], [ keys(source), replacing(source) ]
+
+    source.update(own_settings: { "when_changed" => "keep a version", "when_deleted" => "keep" })
+    change_ferns("fog and rain")
+    take_away("garden/slugs.txt")
+
+    assert_equal [ 0, 1, 1, 0 ], read(source.refresh)
+    assert_equal [ [ "ferns.md", "garden/slugs.txt" ], 1 ], [ keys(source), replacing(source) ], "a version more, and nothing forgotten"
+    assert_match "fog and rain", text_of(source, "ferns.md")
+  end
+
+  test "the settings of the installation hold for a source that has none of its own, and changing them changes it" do
+    Htmseek::Settings.set_all("files", { "when_changed" => "keep a version", "when_deleted" => "keep" }, by: "me@example.org")
+    notes
+    write("moss.md", "Mosses keep water, the reading test says.\n")
+    source = attach
+    read(source)
+    change_ferns("rain")
+    take_away("moss.md")
+
+    assert_equal [ 0, 1, 1, 0 ], read(source)
+    assert_equal [ %w[ferns.md garden/slugs.txt moss.md], 0 ], [ keys(source), replacing(source) ]
+
+    Htmseek::Settings.set_all("files", { "when_changed" => "replace", "when_deleted" => "forget" }, by: "me@example.org")
+    change_ferns("fog and rain")
+    take_away("garden/slugs.txt")
+    read(source.refresh)
+
+    refute_includes keys(source), "garden/slugs.txt"
+    assert_equal 1, replacing(source)
+  end
+
   test "a file with nothing to keep is told of with its reason and no contents" do
     write("empty.md", "")
     write("blob.txt", "secret\u0000\u0001")
