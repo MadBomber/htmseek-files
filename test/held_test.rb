@@ -93,28 +93,16 @@ class FilesHeldTest < Minitest::Test
     assert_equal "ab.md", source_of.fetch(Htmseek::Entry.new(key: "a\u202Eb.md")).details["path"]
   end
 
-  def test_text_is_fetched_before_pdf_small_before_large_and_what_must_fail_last
-    write("big.md", "x" * 200)
-    write("small.md", "x")
-    write("empty.md", "")
-    write("a.pdf", "x")
-    write("huge.txt", "x" * (2 * 1024 * 1024))
+  def test_the_newest_files_are_listed_first_whatever_they_are
+    File.utime(Time.at(1000), Time.at(1000), write("old.md"))
+    File.utime(Time.at(3000), Time.at(3000), write("new.pdf", "x"))
+    File.utime(Time.at(2000), Time.at(2000), write("empty.md", ""))
 
-    assert_equal %w[small.md big.md a.pdf empty.md huge.txt], source_of(largest_mb: 1).list.entries.map(&:key)
+    assert_equal %w[new.pdf empty.md old.md], source_of.list.entries.map(&:key)
   end
 
-  # STOPGAP(6.2A): the core asks for new files before changed ones
-  def test_what_was_changed_since_the_last_reading_has_a_budget_of_its_own
-    File.utime(Time.at(1000), Time.at(1000), write("old.md"))
-    File.utime(Time.at(1000), Time.at(1000), write("older.md"))
-    write("changed.md")
-    source = source_of
-    source.attached.then { |attached| source.instance_variable_set(:@attached, attached.with(last_read_at: Time.at(2000))) }
-    source.instance_variable_set(:@budgets, { rest: Htmseek::Files::Budget.new(bytes: 1), changed: Htmseek::Files::Budget.new(bytes: 1) })
-    entries = source.list.entries.to_h { [ it.key, it ] }
-
-    assert source.fetch(entries["old.md"])
-    assert_raises(Htmseek::Files::Later) { source.fetch(entries["older.md"]) }
-    assert source.fetch(entries["changed.md"])
+  def test_the_plugin_keeps_no_budget_of_its_own
+    refute Htmseek::Files.const_defined?(:Budget)
+    refute Htmseek::Files.const_defined?(:Later)
   end
 end

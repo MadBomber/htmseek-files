@@ -14,9 +14,6 @@ module Htmseek
     # ... and nothing that was kept of it should stay: it has no text now
     class Empty < Nothing; end
 
-    # This reading has taken enough: the file is left for the next one
-    class Later < StandardError; end
-
     # The file cannot be read just now
     class Unreadable < StandardError; end
 
@@ -32,7 +29,6 @@ require_relative "files/handle"
 require_relative "files/gathered"
 require_relative "files/folder"
 require_relative "files/bounded"
-require_relative "files/budget"
 require_relative "files/place"
 require_relative "files/pdftotext"
 require_relative "files/reader"
