@@ -29,6 +29,13 @@ class FilesSourceContractTest < Minitest::Test
   def source_of(where = @where || dir, **) = super
 end
 
+class FilesVocabularyContractTest < Minitest::Test
+  include Htmseek::Contracts::Vocabulary
+
+  def vocabularies = [ Htmseek::Files::TAGS ]
+  def terms        = [ Htmseek::Term.new(vocabulary: "file_tags", code: "shade", name: "shade") ]
+end
+
 class FilesFacetsContractTest < Minitest::Test
   include Htmseek::Contracts::Facets
 
