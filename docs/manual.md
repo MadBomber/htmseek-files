@@ -190,6 +190,8 @@ The page of a source lists them under *documents not taken*, each with a kind an
 
 A file with nothing to keep is remembered, and is not opened again until it has changed.
 
+**After an update of the plugin.** After an update that brings another version of the plugin, each source of this kind asks once more, at its next reading, for what it could not take before.
+
 ## When the reading fails, or nothing is taken for deleted
 
 The whole reading fails, and nothing is changed, with one of these sentences:
