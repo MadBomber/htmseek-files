@@ -76,15 +76,18 @@ HTMSEEK_PLUGINS=plugins:../htmseek-files bin/dev
 
 ### Tests
 
-The tests run inside HTMseek, with HTMseek's gems, as they use its contracts (`Htmseek::Contracts`). `HTMSEEK_APP` names the checkout. Without it, `../htmseek` is taken.
+The tests run inside HTMseek, with HTMseek's gems, as they use its contracts (`Htmseek::Contracts`). They are HTMseek's own tasks, run in its folder and given this one:
 
 ```sh
-HTMSEEK_APP=../htmseek rake test       # this plugin's own tests; no database is needed
-HTMSEEK_APP=../htmseek rake test:set   # HTMseek's tests with this folder as its only real plugin, and the above
-HTMSEEK_APP=../htmseek rake rubocop    # HTMseek's RuboCop, in its style
+cd ../htmseek
+bin/rails "htmseek:test:plugin[../htmseek-files]"                     # this plugin's own tests; no database is needed
+bin/rails "htmseek:test:source[files,../htmseek-files]"               # HTMseek's tests with this folder as its only real plugin, and the above
+bin/rubocop --config ../htmseek-files/.rubocop.yml ../htmseek-files   # HTMseek's RuboCop, in its style
 ```
 
-`rake test:set` needs HTMseek's test database. Set it up once, as HTMseek's README says, with a service name of your own so that no real data is touched:
+In the owner's workspace the same three are `asgard test_check`, `asgard set_check` and `asgard rubocop_check`, run in this folder; `HTMSEEK_APP` names the checkout of HTMseek for them, and without it `../htmseek` is taken. They are in `.loki`, which belongs to that workspace and needs its shared task files, so it does nothing elsewhere. There is no Rakefile.
+
+The second needs HTMseek's test database. Set it up once, as HTMseek's README says, with a service name of your own so that no real data is touched:
 
 ```sh
 cd ../htmseek
@@ -101,13 +104,13 @@ bundle exec ruby -Ilib ../htmseek-files/test/reader_test.rb
 
 The tests read `test/folder`, a made-up folder of notes, and folders of their own below the system's temporary folder. Those of PDF files run with a stand-in for `pdftotext`, and one runs the real program where it is installed.
 
-CI checks HTMseek out at `develop` beside this repository and runs the three tasks, the second without HTMseek's tests in a browser (`HTMSEEK_BROWSER_TESTS=no`): its Graph tab needs WebGL, which the runner does not have. It runs for every pull request and every push to `main`, once a week, and when it is started by hand, then against any branch of HTMseek (`htmseek_ref`).
+CI checks HTMseek out at `develop` beside this repository and runs the same three commands, the second without HTMseek's tests in a browser (`HTMSEEK_BROWSER_TESTS=no`): its Graph tab needs WebGL, which the runner does not have. It runs for every pull request and every push to `main`, once a week, and when it is started by hand, then against any branch of HTMseek (`htmseek_ref`).
 
 ## Changing it
 
 HTMseek's `Gemfile.lock` names one revision of this gem; `main` may be ahead of it. A change that needs a change of HTMseek too is proved by starting CI by hand against HTMseek's branch, and is merged here first. HTMseek's manual says how, under *Writing plugins > A plugin as a gem*.
 
-htmseek-obsidian is built on this library, and its tests run with the revision of this gem that HTMseek's `Gemfile.lock` names. Before a change of `Htmseek::Files` is merged, run them with your checkout: its `lib` folder first where Ruby looks, and the tests started directly. The rake tasks do not do this: they load HTMseek, with this gem as its bundle has it.
+htmseek-obsidian is built on this library, and its tests run with the revision of this gem that HTMseek's `Gemfile.lock` names. Before a change of `Htmseek::Files` is merged, run them with your checkout: its `lib` folder first where Ruby looks, and the tests started directly. HTMseek's tasks do not do this: they load HTMseek, with this gem as its bundle has it.
 
 ```sh
 cd ../htmseek
