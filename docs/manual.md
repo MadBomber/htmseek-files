@@ -36,7 +36,7 @@ Whatever the variable says, these are never read:
 - a path with a hidden part (a name that begins with a dot, such as `.ssh`) or with `..` in it;
 - `/etc`, `/proc`, `/sys`, `/dev`, `/run/secrets`, `/root`, `/var/lib`, `/var/log`, `/var/db`, `/var/root`, `/private/etc`, `/private/var/db`, `/private/var/log`, `/private/var/root`, `/opt/homebrew/var`, `/usr/local/var`, and everything inside them;
 - HTMseek's own folder, and the folder this plugin is installed in;
-- every folder that holds one of the above. So `/`, `/var` and `/usr/local` cannot be attached, and neither can your home folder when HTMseek is installed inside it.
+- every folder that holds one of the folders of the last two points. So `/`, `/var` and `/usr/local` cannot be attached, and neither can your home folder when HTMseek is installed inside it. A folder that holds hidden folders can be attached; what is hidden in it is not read.
 
 The path you type is judged by its words when you save the source. At every reading it is judged again by where it really leads, with links followed. So a folder can be accepted in the form and refused at the reading.
 
@@ -92,13 +92,13 @@ The section also holds the settings that HTMseek gives every kind of source, suc
 | Left out | Files and folders whose names begin with a dot. Folders named `lost+found`. Links: none is followed, so nothing outside the folder is read. Names that are not valid UTF-8. |
 | Order | The newest files first, by their time of change. |
 | Encodings | UTF-8 and UTF-16. What is neither is read as Windows-1252 (Latin-1). |
-| Size of the tree | At most 50,000 files with a listed ending, 10,000 folders, 200,000 names of any kind, and folders 32 deep below the attached one. |
+| Size of the tree | At most 50,000 files with a listed ending, 10,000 folders, 200,000 names of any kind that are not hidden, and folders 32 deep below the attached one. |
 
 A folder that is larger than that is not read at all. The reading fails with a sentence such as *The folder holds more than 50000 files; attach folders within it instead* or *The folder goes deeper than 32 folders; attach folders within it instead*.
 
 Each file is one document. The same file name in two folders is two documents. A file that is renamed or moved is one deleted document and one new one.
 
-Names with accents are kept in one way of writing (composed, NFC), so the same folder gives the same documents on macOS and on Linux. Where two names in one folder differ only in how their accents are written, neither is read. Each is listed as in doubt with the words *another name here differs only in how its accents are written; rename one*.
+Names with accents are kept in one way of writing (composed, NFC), so the same folder gives the same documents on macOS and on Linux. Where two names in one folder differ only in how their accents are written, neither is read. The two are one name once the accents are written alike, so they are listed once, as in doubt, with the words *another name here differs only in how its accents are written; rename one*.
 
 ## Title, date, author and tags
 
@@ -123,7 +123,7 @@ Ferns like shade.
 | Tags | `tags` or `tag` in the head: a list, or one text with commas or blanks between the tags. A `#` in front is dropped. The first 100 are kept. |
 | Text | What follows the head. A first line that is a heading and says the title is left out, as the title is stored before the text. |
 
-The keys of the head may be written in large or small letters. The head is not read, and stays in the text, when it is not keys and values in valid YAML, is larger than 64 KB, or uses YAML's references (`*name`) or asks for objects of a program. The document then has no title, date, author or tags from it.
+The keys of the head may be written in large or small letters. The head is not read, and stays in the text, when it is not keys and values in valid YAML, is larger than 64 KB, or uses YAML's references (`*name`) or asks for objects of a program. A value that YAML reads as a symbol, such as `icon: :star`, is one of these: put quotes around it. The document then has no title, date, author or tags from it.
 
 All other files are read as plain text: `txt`, `text`, `rst`, `org`, `adoc`, `asciidoc`, `tex`, and the text of a PDF. Their title is the name of the file without its ending. They have no author and no tags, and no date unless **Date from the file** is on.
 
@@ -150,9 +150,9 @@ A PDF is handed to `pdftotext`, and what the program writes is the text of the d
 | The source's page says | Meaning | What to do |
 |---|---|---|
 | *pdftotext is not installed* | The program is not found. | Install Poppler. The PDF files are read at the next reading after that. |
-| *pdftotext cannot read it; it may be damaged or locked* | The program ended with an error. | Open the file yourself; repair it or take the lock off. |
+| *pdftotext cannot read it; it may be damaged or locked* | The program ended with an error. A file on which it worked for 60 seconds of processor time is stopped by the system and is reported like this too. | Open the file yourself; repair it or take the lock off. The file is tried again when it has changed, and after 30 days. |
 | *pdftotext took longer than 60 seconds* | The program was stopped. | The file is tried again later. |
-| *its text is larger than 10 MB* | The PDF holds more text than is kept of one file. | Split the file. |
+| *its text is larger than 10 MB* | The PDF holds more text than is kept of one file. | Split the file. As it is, it is tried again after 30 days. |
 | *no text in it* | The PDF has no text, as a scan has. | Nothing is read from pictures of pages. |
 
 `pdftotext` reads files that nobody has checked, with the rights of the account that runs HTMseek. Keep Poppler up to date.
@@ -188,7 +188,7 @@ The page of a source lists them under *documents not taken*, each with a kind an
 | *it has another name elsewhere, so where it is cannot be told* | The file has a second hard link, and the system named it by the other one. |
 | the reasons of `pdftotext` | See **PDF files**. |
 
-A file with nothing to keep is remembered, and is not opened again until it has changed.
+A file with nothing to keep is remembered, and is not opened again until it has changed. After 30 days it is tried once more all the same.
 
 **After an update of the plugin.** After an update that brings another version of the plugin, each source of this kind asks once more, at its next reading, for what it could not take before.
 
