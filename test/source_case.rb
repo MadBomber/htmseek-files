@@ -2,8 +2,8 @@
 
 require "webmock/minitest"
 require_relative "files_case"
-require_relative "../../../lib/htmseek/contracts"
-require_relative "../../../plugins/files/lib/htmseek-files"
+require "htmseek/contracts" # of the application: its lib folder is where Ruby looks, see README.md
+require_relative "../lib/htmseek-files"
 
 # A source of the test's own folder
 module SourceCase
@@ -16,5 +16,5 @@ module SourceCase
     Htmseek::Files::Source.new(attached)
   end
 
-  SETTINGS = File.join(__dir__, "../../../plugins/files/config/settings.yml")
+  SETTINGS = File.join(__dir__, "../config/settings.yml")
 end

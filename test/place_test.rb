@@ -41,7 +41,7 @@ class FilesPlaceTest < Minitest::Test
   end
 
   def test_the_application_and_what_holds_it_are_never_read
-    own = File.realpath(File.join(__dir__, "../../../plugins/files"))
+    own = File.realpath(File.join(__dir__, ".."))
 
     [ own, File.join(own, "lib"), File.dirname(own), File.dirname(own, 2) ].each { assert_match(/never read/, refused(it), it) }
   end

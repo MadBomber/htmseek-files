@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "files/version"
+
 module Htmseek
   # A folder of Markdown, plain text and PDF files. What is here reads the folder
   # and its files, and needs nothing of the core: a plugin that reads other
