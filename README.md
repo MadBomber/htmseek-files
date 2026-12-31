@@ -107,11 +107,11 @@ CI checks HTMseek out at `develop` beside this repository and runs the three tas
 
 HTMseek's `Gemfile.lock` names one revision of this gem; `main` may be ahead of it. A change that needs a change of HTMseek too is proved by starting CI by hand against HTMseek's branch, and is merged here first. HTMseek's manual says how, under *Writing plugins > A plugin as a gem*.
 
-htmseek-obsidian is built on this library and is tested with the revision of this gem that HTMseek's `Gemfile.lock` names. Run its tests with your checkout before a change of `Htmseek::Files` is merged:
+htmseek-obsidian is built on this library, and its tests run with the revision of this gem that HTMseek's `Gemfile.lock` names. Before a change of `Htmseek::Files` is merged, run them with your checkout: its `lib` folder first where Ruby looks, and the tests started directly. The rake tasks do not do this: they load HTMseek, with this gem as its bundle has it.
 
 ```sh
 cd ../htmseek
-HTMSEEK_PLUGINS=test/fixtures/plugins:../htmseek-files:../htmseek-obsidian bin/rails test ../htmseek-obsidian/test
+RUBYLIB=$PWD/lib:$PWD/../htmseek-files/lib bin/rails test ../htmseek-obsidian/test
 ```
 
 Raise `Htmseek::Files::VERSION` when a change lets the plugin read files that it refused before: only another version number makes the sources ask for those again. A new revision with the same number does not.
