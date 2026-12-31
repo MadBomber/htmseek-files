@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
   # test/ is in it, with the folder of files that is no Ruby and one whose name begins with a dot: the application's
   # own tests of a folder in a collection use test/files_case.rb, and the tests that go with the gem read test/folder
   spec.files = Dir.chdir(__dir__) do
-    Dir.glob(%w[lib/**/*.rb config/**/*.yml test/**/* README.md CHANGELOG.md LICENSE], File::FNM_DOTMATCH).select { File.file?(it) }
+    Dir.glob(%w[lib/**/*.rb config/**/*.yml test/**/* docs/manual.md README.md CHANGELOG.md LICENSE], File::FNM_DOTMATCH).select { File.file?(it) }
   end
   spec.require_paths = [ "lib" ]
 end

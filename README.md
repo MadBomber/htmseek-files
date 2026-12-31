@@ -13,6 +13,8 @@ A file that changes replaces its old text and a file that goes is forgotten, unl
 
 Its library, `Htmseek::Files`, reads a folder and its files and needs nothing of HTMseek. A plugin that reads other folders of notes can build on it, as [htmseek-obsidian](https://github.com/MadBomber/htmseek-obsidian) does.
 
+What you see of it in HTMseek, field by field, with every limit and every refusal, is in [the manual of this plugin](docs/manual.md).
+
 ## Which HTMseek
 
 HTMseek is an application and no gem, so this gem cannot name it as a dependency. Version 0.1.0 is built against HTMseek's branch `develop` as of 2026-12-30, the state in which the plugins became gems. It uses only what HTMseek's guide lists as public (`docs/writing-plugins/api.md` there), and `test/api_names_test.rb` holds it to that.
@@ -108,7 +110,7 @@ CI checks HTMseek out at `develop` beside this repository and runs the same thre
 
 ## Changing it
 
-HTMseek's `Gemfile.lock` names one revision of this gem; `main` may be ahead of it. A change that needs a change of HTMseek too is proved by starting CI by hand against HTMseek's branch, and is merged here first. HTMseek's manual says how, under *Writing plugins > A plugin as a gem*.
+HTMseek's `Gemfile.lock` names one revision of this gem; `main` may be ahead of it. A change that needs a change of HTMseek too is proved by starting CI by hand against HTMseek's branch, and is merged here first. HTMseek's manual says how, under *Writing a plugin > The gem*.
 
 htmseek-obsidian is built on this library, and its tests run with the revision of this gem that HTMseek's `Gemfile.lock` names. Before a change of `Htmseek::Files` is merged, run them with your checkout: its `lib` folder first where Ruby looks, and the tests started directly. HTMseek's tasks do not do this: they load HTMseek, with this gem as its bundle has it.
 
@@ -122,7 +124,7 @@ Raise `Htmseek::Files::VERSION` when a change lets the plugin read files that it
 ## Releasing
 
 Nothing is released yet. A release is `asgard release` in the owner's workspace, on `main`: every quality gate, the package in `pkg/`, the tag `v<version>`, and the push to rubygems.org.
-HTMseek's manual has the whole procedure and what HTMseek's `Gemfile` does afterwards, under *Writing plugins > Releasing a plugin gem*.
+HTMseek's manual has the whole procedure and what HTMseek's `Gemfile` does afterwards, under *Writing a plugin > The gem*.
 
 ## Licence
 
