@@ -55,6 +55,6 @@ class FilesMemoryTagsTest < ActiveSupport::TestCase
     notes, other = make_collection("Notes"), make_collection("No folder")
     ::Source.create(collection_id: notes.id, kind: "files", name: "Notes", where: dir, every_hours: 24)
 
-    assert_equal [ "Only documents have tags there", nil ], [ notes, other ].map { |one| one.within { HTM::TagService.tag_problem("files:pdf") } }
+    assert_equal [ [], %w[files:pdf] ], [ notes, other ].map { |one| one.within { HTM::TagService.validate_and_filter_tags(%w[files:pdf]) } }
   end
 end
