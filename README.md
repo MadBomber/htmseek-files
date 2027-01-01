@@ -1,6 +1,6 @@
 # htmseek-files
 
-Folders as a source for [HTMseek](https://github.com/MadBomber/htmseek), a Rails application that reads documents into an [HTM](https://github.com/MadBomber/htm) memory and lets you search them.
+**This gem is a plugin for [HTMseek](https://github.com/MadBomber/htmseek)**, a Rails application that reads documents into an [HTM](https://github.com/MadBomber/htm) memory and lets you search them. It adds folders as a source.
 
 With this plugin a collection can have a folder as a source. An administrator gives the full path of a folder on the computer that runs HTMseek, such as `/home/me/notes`. Its files and those of all folders below it are read:
 
