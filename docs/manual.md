@@ -1,6 +1,6 @@
 # Folders in HTMseek: manual
 
-This plugin adds one kind of source: a folder on the computer that runs HTMseek. Its Markdown, plain text and PDF files, and those of all folders below it, become documents of a collection. It also adds two things to narrow a search by, **Folder** and **Author**, a column of **Tags** in the search, and a section of settings.
+This plugin adds one kind of source: a folder on the computer that runs HTMseek. Its Markdown, plain text and PDF files, and those of all folders below it, become documents of a collection. It also adds two things to narrow a search by, **Folder** and **Authors**, a column of **Tags** in the search, and a section of settings.
 
 It reads files only. It does not watch a folder for changes between readings, it does not read Word files, pictures or scans, and it does not recognise letters in pictures.
 
@@ -135,7 +135,7 @@ All of this is offered in a collection that has a folder for a source.
 
 **Folder.** A list beside the results of **Search** to narrow by: the folder a file is in, below the one you attached, such as `garden` or `garden/beds`. A file directly in the attached folder has none.
 
-**Author.** A list beside the results to narrow by: the names from `author` and `authors`.
+**Authors.** A list beside the results to narrow by: the names from `author` and `authors`. With the plugin `htmseek-authors` they are in the **People** panel of a search instead, which counts persons, however their names are written.
 
 **Tags.** The tags of the heads are tags of the documents, as they are written. **Search** counts them in a column named **Tags**. A tag with a slash has levels: `plants/shade` is `shade` below `plants`. A tag that you take out of a file leaves the document at the next reading that sees the change. These tags are kept apart from the tags that the models make.
 

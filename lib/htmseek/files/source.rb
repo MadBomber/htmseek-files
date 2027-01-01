@@ -4,7 +4,7 @@ module Htmseek
   module Files
     FACETS = [
       Facet.new(key: "folder", label: "Folder", type: :text, narrow: true),
-      Facet.new(key: "author", label: "Author", type: :list, narrow: true, read: ->(document) { document.people.map(&:name) })
+      Facet.new(key: "authors", label: "Authors", type: :list, narrow: true, read: ->(document) { document.people.map(&:name) })
     ].freeze
 
     # The tags of front matter. They become tags of the memory once the core takes
